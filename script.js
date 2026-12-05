@@ -521,12 +521,15 @@
   /* ---------------------------------------------------------
      9) Scroll-Reveal
   --------------------------------------------------------- */
+  // Startet, sobald die Oberkante ins untere Bilddrittel kommt (nicht erst, wenn schon ein Stück zu sehen ist),
+  // damit am Handy nichts fertig dasteht und dann aufpoppt. Was man schon überscrollt hat, kommt ohne Verzögerung.
   const io = new IntersectionObserver((entries) => {
     entries.forEach((en) => {
-      if (!en.isIntersecting) return;
+      if (!en.isIntersecting && en.boundingClientRect.top > 0) return;
+      if (en.boundingClientRect.bottom < 0) en.target.style.transitionDelay = '0s';
       en.target.classList.add('is-in'); io.unobserve(en.target);
     });
-  }, { threshold: 0.15, rootMargin: '0px 0px -8% 0px' });
+  }, { threshold: 0, rootMargin: '0px 0px -6% 0px' });
   document.querySelectorAll('[data-reveal]').forEach((el) => {
     // Geschwister nacheinander einblenden
     const sib = [...el.parentElement.children].filter((c) => c.hasAttribute('data-reveal'));
@@ -583,7 +586,7 @@
   const gallery = document.querySelector('[data-gallery]');
   if (gallery) {
     const gTiles = [...gallery.querySelectorAll('[data-gallery-tile]')];
-    if (reduced || !('IntersectionObserver' in window)) {
+    if (!('IntersectionObserver' in window)) {
       gTiles.forEach((t) => t.classList.add('is-in'));
     } else {
       const gio = new IntersectionObserver((entries) => {
@@ -598,23 +601,31 @@
             if (img.complete && img.naturalWidth) show();
             else { img.loading = 'eager'; img.decode().then(show, show); }
           });
-      }, { threshold: 0.3, rootMargin: '0px 0px -10% 0px' });
+      }, { threshold: 0.08, rootMargin: '0px 0px -8% 0px' });
       gTiles.forEach((t) => gio.observe(t));
+      // Fotos rechtzeitig laden, damit der Vorhang am Handy nicht auf das Bild warten muss
+      new IntersectionObserver((entries, o) => entries.forEach((en) => {
+        if (!en.isIntersecting) return; o.unobserve(en.target);
+        gallery.querySelectorAll('img').forEach((img) => { img.loading = 'eager'; });
+      }), { rootMargin: '0px 0px 120% 0px' }).observe(gallery);
 
-      const gImgs = gTiles.map((t) => t.querySelector('img'));
-      let gTick = false;
-      const drift = () => {
-        gTick = false;
-        const vh = window.innerHeight;
-        gTiles.forEach((t, i) => {
-          const r = t.getBoundingClientRect();
-          if (r.bottom < -100 || r.top > vh + 100) return;
-          const off = clamp((r.top + r.height / 2 - vh / 2) / vh, -1, 1);
-          gImgs[i].style.translate = `0 ${(off * -0.05 * r.height).toFixed(1)}px`;
-        });
-      };
-      window.addEventListener('scroll', () => { if (!gTick) { gTick = true; requestAnimationFrame(drift); } }, { passive: true });
-      drift();
+      // bei "Bewegung reduzieren": Vorhang ja, Tiefe beim Scrollen nein
+      if (!reduced) {
+        const gImgs = gTiles.map((t) => t.querySelector('img'));
+        let gTick = false;
+        const drift = () => {
+          gTick = false;
+          const vh = window.innerHeight;
+          gTiles.forEach((t, i) => {
+            const r = t.getBoundingClientRect();
+            if (r.bottom < -100 || r.top > vh + 100) return;
+            const off = clamp((r.top + r.height / 2 - vh / 2) / vh, -1, 1);
+            gImgs[i].style.translate = `0 ${(off * -0.05 * r.height).toFixed(1)}px`;
+          });
+        };
+        window.addEventListener('scroll', () => { if (!gTick) { gTick = true; requestAnimationFrame(drift); } }, { passive: true });
+        drift();
+      }
     }
   }
 
